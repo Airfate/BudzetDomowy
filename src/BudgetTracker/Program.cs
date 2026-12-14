@@ -1,11 +1,14 @@
 ﻿using System.Globalization;
 using BudgetTracker.Domain;
+using BudgetTracker.Storage;
 
-// LLM: Gemini; dodano interaktywne menu konsolowe dla wersji v0.2.0
-var budget = new Budget();
+// LLM: Gemini; podlaczenie trwalosci JSON dla wersji v0.3.0
+IBudgetStorage storage = new JsonBudgetStorage("budget.json");
+Budget budget = storage.Load();
 var culture = CultureInfo.CurrentCulture;
 
-Console.WriteLine("=== Domowy Budzet (v0.2.0) ===");
+Console.WriteLine("=== Domowy Budzet (v0.3.0) ===");
+Console.WriteLine($"Wczytano transakcji z pliku: {budget.Transactions.Count}");
 
 while (true)
 {
@@ -22,10 +25,10 @@ while (true)
     switch (choice)
     {
         case "1":
-            AddTransactionFlow(budget, TransactionType.Income, culture);
+            AddTransactionFlow(budget, storage, TransactionType.Income, culture);
             break;
         case "2":
-            AddTransactionFlow(budget, TransactionType.Expense, culture);
+            AddTransactionFlow(budget, storage, TransactionType.Expense, culture);
             break;
         case "3":
             ShowTransactions(budget);
@@ -42,7 +45,7 @@ while (true)
     }
 }
 
-static void AddTransactionFlow(Budget budget, TransactionType type, CultureInfo culture)
+static void AddTransactionFlow(Budget budget, IBudgetStorage storage, TransactionType type, CultureInfo culture)
 {
     string label = type == TransactionType.Income ? "przychodu" : "wydatku";
 
@@ -59,7 +62,8 @@ static void AddTransactionFlow(Budget budget, TransactionType type, CultureInfo 
     {
         var transaction = new Transaction(date, amount, category, type, description);
         budget.AddTransaction(transaction);
-        Console.WriteLine("Dodano transakcje.");
+        storage.Save(budget);
+        Console.WriteLine("Dodano i zapisano transakcje.");
     }
     catch (InvalidTransactionException ex)
     {

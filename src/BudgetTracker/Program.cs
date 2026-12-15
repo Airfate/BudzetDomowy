@@ -2,12 +2,12 @@
 using BudgetTracker.Domain;
 using BudgetTracker.Storage;
 
-// LLM: Gemini; podlaczenie trwalosci JSON dla wersji v0.3.0
+// LLM: Gemini; dodano raporty kategorii i filtrowanie transakcji dla wersji v0.4.0
 IBudgetStorage storage = new JsonBudgetStorage("budget.json");
 Budget budget = storage.Load();
 var culture = CultureInfo.CurrentCulture;
 
-Console.WriteLine("=== Domowy Budzet (v0.3.0) ===");
+Console.WriteLine("=== Domowy Budzet (v0.4.0) ===");
 Console.WriteLine($"Wczytano transakcji z pliku: {budget.Transactions.Count}");
 
 while (true)
@@ -17,6 +17,9 @@ while (true)
     Console.WriteLine("2. Dodaj wydatek");
     Console.WriteLine("3. Pokaz wszystkie transakcje");
     Console.WriteLine("4. Pokaz podsumowanie budzetu");
+    Console.WriteLine("5. Raport wydatkow wedlug kategorii");
+    Console.WriteLine("6. Filtruj transakcje po kategorii");
+    Console.WriteLine("7. Filtruj transakcje po zakresie dat");
     Console.WriteLine("0. Wyjscie");
     Console.Write("Wybierz opcje: ");
 
@@ -31,10 +34,19 @@ while (true)
             AddTransactionFlow(budget, storage, TransactionType.Expense, culture);
             break;
         case "3":
-            ShowTransactions(budget);
+            ShowTransactions(budget.Transactions, "Lista transakcji");
             break;
         case "4":
             ShowSummary(budget);
+            break;
+        case "5":
+            ShowExpensesByCategory(budget);
+            break;
+        case "6":
+            FilterByCategoryFlow(budget);
+            break;
+        case "7":
+            FilterByDateRangeFlow(budget, culture);
             break;
         case "0":
             Console.WriteLine("Do zobaczenia!");
@@ -101,21 +113,21 @@ static DateOnly ReadDateOnly(string prompt, CultureInfo culture)
             return exactDate;
         }
 
-        Console.WriteLine("Niepoprawny format daty. Uzyj RRRR-MM-DD (np. 2026-12-14) lub wcisnij Enter.");
+        Console.WriteLine("Niepoprawny format daty. Uzyj RRRR-MM-DD (np. 2026-12-15) lub wcisnij Enter.");
     }
 }
 
-static void ShowTransactions(Budget budget)
+static void ShowTransactions(IReadOnlyList<Transaction> transactions, string header)
 {
-    if (budget.Transactions.Count == 0)
+    if (transactions.Count == 0)
     {
-        Console.WriteLine("Brak zapisanych transakcji.");
+        Console.WriteLine("Brak transakcji spelniajacych kryteria.");
         return;
     }
 
     Console.WriteLine();
-    Console.WriteLine("--- Lista transakcji ---");
-    foreach (var t in budget.Transactions)
+    Console.WriteLine($"--- {header} ---");
+    foreach (var t in transactions)
     {
         string sign = t.Type == TransactionType.Income ? "+" : "-";
         string descPart = string.IsNullOrWhiteSpace(t.Description) ? string.Empty : $" ({t.Description})";
@@ -130,4 +142,49 @@ static void ShowSummary(Budget budget)
     Console.WriteLine($"Przychody: {budget.GetTotalIncome():0.00}");
     Console.WriteLine($"Wydatki:   {budget.GetTotalExpenses():0.00}");
     Console.WriteLine($"Saldo:     {budget.GetBalance():0.00}");
+}
+
+static void ShowExpensesByCategory(Budget budget)
+{
+    var report = budget.GetExpensesByCategory();
+    if (report.Count == 0)
+    {
+        Console.WriteLine("Brak wydatkow do wygenerowania raportu.");
+        return;
+    }
+
+    decimal totalExpenses = budget.GetTotalExpenses();
+
+    Console.WriteLine();
+    Console.WriteLine("--- Wydatki wedlug kategorii ---");
+    foreach (var entry in report)
+    {
+        decimal share = totalExpenses > 0 ? (entry.Value / totalExpenses) * 100m : 0m;
+        Console.WriteLine($"{entry.Key,-18} | {entry.Value,10:0.00} ({share:0.0}%)");
+    }
+}
+
+static void FilterByCategoryFlow(Budget budget)
+{
+    Console.Write("Podaj nazwe kategorii: ");
+    string category = Console.ReadLine() ?? string.Empty;
+
+    var filtered = budget.GetByCategory(category);
+    ShowTransactions(filtered, $"Transakcje w kategorii: {category.Trim()}");
+}
+
+static void FilterByDateRangeFlow(Budget budget, CultureInfo culture)
+{
+    DateOnly from = ReadDateOnly("Data od (RRRR-MM-DD lub Enter dla dzisiaj): ", culture);
+    DateOnly to = ReadDateOnly("Data do (RRRR-MM-DD lub Enter dla dzisiaj): ", culture);
+
+    try
+    {
+        var filtered = budget.GetByDateRange(from, to);
+        ShowTransactions(filtered, $"Transakcje od {from:yyyy-MM-dd} do {to:yyyy-MM-dd}");
+    }
+    catch (InvalidTransactionException ex)
+    {
+        Console.WriteLine($"Blad walidacji: {ex.Message}");
+    }
 }
